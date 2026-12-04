@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 배포 후 입력: [배포 후 입력]을 공개 주소로 바꾸세요. 예) https://example.netlify.app -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>[배포 후 입력]/</loc>
+    <lastmod>2026-12-04</lastmod>
+  </url>
+</urlset>

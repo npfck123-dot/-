@@ -1,0 +1,10 @@
+# Netlify 설정: 올릴 때마다 build_site.js를 실행해서 dist 폴더를 만들고, dist를 공개합니다.
+[build]
+  command = "node build_site.js"
+  publish = "dist"
+
+# 관리자 화면(/admin)은 검색에 잡히지 않게
+[[headers]]
+  for = "/admin/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"

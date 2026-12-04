@@ -1,0 +1,3 @@
+# build_site.js가 만드는 결과 폴더 — Netlify가 올릴 때마다 새로 만들므로 저장소에 넣지 않음
+dist/
+node_modules/
