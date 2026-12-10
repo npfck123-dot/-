@@ -28,10 +28,23 @@ const URL_PLACEHOLDER = '[배포 후 입력]';
 const NOINDEX = false;
 
 const ROOT = __dirname;
-const POSTS_DIR = path.join(ROOT, 'content', 'posts');
 const ADMIN_DIR = path.join(ROOT, 'admin');
 const DIST = path.join(ROOT, 'dist');
-const NEWS_DIR = 'news';
+
+/* 게시판 목록: 글 폴더 하나가 게시판 하나.
+   새 게시판을 만들려면 여기에 한 줄 더하고, admin/config.yml에 같은 이름(collection)의 글쓰기 항목을 만드세요 */
+const BOARDS = [
+  { key: 'news', label: '소식', collection: 'posts', dir: path.join(ROOT, 'content', 'posts'), src: 'content/posts',
+    list: 'news.html', urlDir: 'news', kicker: 'NEWS', heading: '가맹팀 소식',
+    banner: '통인익스프레스 가맹팀의 공지사항과 가맹 안내, 현장 소식을 전해드려요.',
+    intro: '채널을 골라 원하는 글만 모아 볼 수 있어요.',
+    description: '통인익스프레스 가맹팀의 공지사항, 가맹 안내, 현장 소식을 채널별로 모아 보는 페이지입니다.' },
+  { key: 'blog', label: 'BLOG', collection: 'blog', dir: path.join(ROOT, 'content', 'blog'), src: 'content/blog',
+    list: 'blog.html', urlDir: 'blog', kicker: 'BLOG', heading: '가맹 창업 블로그',
+    banner: '포장이사 창업과 가맹점 운영에 도움이 되는 이야기를 모았어요.',
+    intro: '포장이사 창업을 준비하는 분과 가맹점주를 위한 글이에요.',
+    description: '포장이사 창업, 가맹점 운영, 현장 노하우를 다루는 통인익스프레스 가맹팀 블로그입니다.' }
+];
 const PUBLISHER = '통인익스프레스';
 const SITE_NAME = '통인익스프레스 가맹팀';
 
@@ -234,10 +247,12 @@ const ICON_PHONE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" 
 /* '소식' 링크 넣기 (dist 안에서만) */
 function addNewsLink(html, prefix) {
   const navMarker = '<a class="nav-mobile-only"';
-  if (html.includes(navMarker)) html = html.replace(navMarker, `<a href="${prefix}news.html">소식</a>\n      ${navMarker}`);
-  else if (html.includes('class="nav"')) warn('상단 메뉴에서 소식 링크 넣을 자리를 찾지 못했어요.');
+  const navLinks = BOARDS.map((b) => `<a href="${prefix}${b.list}">${b.label}</a>`).join('\n      ');
+  if (html.includes(navMarker)) html = html.replace(navMarker, `${navLinks}\n      ${navMarker}`);
+  else if (html.includes('class="nav"')) warn('상단 메뉴에서 게시판 링크 넣을 자리를 찾지 못했어요.');
   const footMarker = /(<li><a href="[^"]*#gallery">작업 사진<\/a><\/li>)/;
-  if (footMarker.test(html)) html = html.replace(footMarker, `$1\n          <li><a href="${prefix}news.html">소식</a></li>`);
+  const footLinks = BOARDS.map((b) => `<li><a href="${prefix}${b.list}">${b.label}</a></li>`).join('\n          ');
+  if (footMarker.test(html)) html = html.replace(footMarker, `$1\n          ${footLinks}`);
   return html;
 }
 
@@ -306,13 +321,18 @@ ${(o.extraScripts || []).map((s) => `<script src="${o.prefix}${s}" defer></scrip
 `;
 }
 
-/* ---------- 소식 채널(장르) 목록: admin/config.yml의 채널 목록을 그대로 씀 ---------- */
-function loadChannels() {
+/* ---------- 게시판 채널(장르) 목록: admin/config.yml의 해당 게시판(collection) 채널 목록을 그대로 씀 ---------- */
+function loadChannels(collection) {
   const cfgPath = path.join(ADMIN_DIR, 'config.yml');
   if (!fs.existsSync(cfgPath)) return [];
-  const cfg = read(cfgPath).replace(/\r\n?/g, '\n');
+  const all = read(cfgPath).replace(/\r\n?/g, '\n');
+  /* 게시판(collection)별로 잘라서 그 안에서만 찾음 */
+  const blocks = all.split(/\n(?=  - name: )/);
+  const block = blocks.find((b) => new RegExp(`^  - name: ${collection}\\s*$`, 'm').test(b.split('\n')[0]));
+  if (!block) return [];
+  const cfg = block;
   const m = cfg.match(/-\s*name:\s*category[\s\S]*?\n\s*options:\s*(\[[^\]]*\]|\n(?:[ \t]+-[^\n]*\n?)+)/);
-  if (!m) { warn('admin/config.yml에서 채널(category) 목록을 찾지 못했어요.'); return []; }
+  if (!m) return []; /* 채널이 없는 게시판 (예: BLOG) */
   const raw = m[1].trim();
   const items = raw.startsWith('[')
     ? raw.slice(1, -1).split(',')
@@ -321,13 +341,13 @@ function loadChannels() {
 }
 
 /* ---------- 글 읽기 ---------- */
-function loadPosts() {
-  if (!fs.existsSync(POSTS_DIR)) return [];
+function loadPosts(board) {
+  if (!fs.existsSync(board.dir)) return [];
   const posts = [];
-  for (const name of fs.readdirSync(POSTS_DIR)) {
+  for (const name of fs.readdirSync(board.dir)) {
     if (!/\.md$/i.test(name) || name.startsWith('_') || /^readme\.md$/i.test(name)) continue;
-    const label = `content/posts/${name}`;
-    const { data, body, hasFrontMatter } = parseFrontMatter(read(path.join(POSTS_DIR, name)));
+    const label = `${board.src}/${name}`;
+    const { data, body, hasFrontMatter } = parseFrontMatter(read(path.join(board.dir, name)));
     if (!hasFrontMatter) { warn(`${label}: 맨 위 정보(--- ... ---)가 없어 건너뛰었어요.`); continue; }
     const draft = data.draft === true || String(data.draft).toLowerCase() === 'true';
     if (draft) { posts.push({ name, draft: true }); continue; }
@@ -349,8 +369,8 @@ function loadPosts() {
     posts.push({
       name, draft: false, slug, title, date, summary, image,
       category: String(data.category || '').trim(),
-      url: `${NEWS_DIR}/${encodeURIComponent(slug)}.html`,
-      file: path.join(DIST, NEWS_DIR, `${slug}.html`),
+      url: `${board.urlDir}/${encodeURIComponent(slug)}.html`,
+      file: path.join(DIST, board.urlDir, `${slug}.html`),
       md
     });
   }
@@ -369,12 +389,12 @@ function meta(post) {
   return `<div class="news-meta">${post.category ? `<span class="news-cat">${esc(post.category)}</span>` : ''}${post.date ? `<time datetime="${post.date}">${showDate(post.date)}</time>` : ''}</div>`;
 }
 
-function buildNewsList(posts, channels) {
+function buildNewsList(posts, channels, board) {
   /* 탭: 설정의 채널 순서 + 설정에 없는 분류를 쓴 글이 있으면 뒤에 덧붙임 (1회차 글 분류 등) */
   const tabs = channels.slice();
   posts.forEach((p) => { if (p.category && !tabs.includes(p.category)) tabs.push(p.category); });
   const tabLinks = ['전체'].concat(tabs).map((c, i) => {
-    const href = i === 0 ? 'news.html' : `news.html?channel=${encodeURIComponent(c)}`;
+    const href = i === 0 ? board.list : `${board.list}?channel=${encodeURIComponent(c)}`;
     return `<li><a class="news-tab${i === 0 ? ' is-active' : ''}" href="${href}" data-channel="${i === 0 ? '' : esc(c)}"${i === 0 ? ' aria-current="page"' : ''}>${esc(c)}</a></li>`;
   }).join('\n          ');
 
@@ -391,37 +411,37 @@ function buildNewsList(posts, channels) {
 
   const body = `<section class="news-banner">
   <div class="container">
-    <nav class="breadcrumb breadcrumb--light" aria-label="현재 위치"><ol><li><a href="index.html">홈</a></li><li><span aria-current="page">소식</span></li></ol></nav>
-    <h1>소식</h1>
-    <p>통인익스프레스 가맹팀의 공지사항과 가맹 안내, 현장 소식을 전해드려요.</p>
+    <nav class="breadcrumb breadcrumb--light" aria-label="현재 위치"><ol><li><a href="index.html">홈</a></li><li><span aria-current="page">${esc(board.label)}</span></li></ol></nav>
+    <h1>${esc(board.label)}</h1>
+    <p>${esc(board.banner)}</p>
   </div>
 </section>
 <section class="news-list">
   <div class="container">
     <div class="news-intro">
-      <p class="news-kicker">NEWS</p>
-      <h2>가맹팀 소식</h2>
+      <p class="news-kicker">${esc(board.kicker)}</p>
+      <h2>${esc(board.heading)}</h2>
       <span class="news-bar" aria-hidden="true"></span>
-      <p>채널을 골라 원하는 글만 모아 볼 수 있어요.</p>
+      <p>${esc(board.intro)}</p>
     </div>
-    <nav class="news-tabs" aria-label="소식 채널">
+    ${tabs.length ? `<nav class="news-tabs" aria-label="${esc(board.label)} 채널">
       <ul>
           ${tabLinks}
       </ul>
-    </nav>
+    </nav>` : '<div class="news-tabs-gap"></div>'}
     ${posts.length ? `<ul class="news-grid" id="news-grid">\n${cards}\n    </ul>` : ''}
-    <p class="news-empty" id="news-empty"${posts.length ? ' hidden' : ''}>${posts.length ? '이 채널에는 아직 올라온 글이 없어요.' : '아직 올라온 소식이 없어요.'}</p>
+    <p class="news-empty" id="news-empty"${posts.length ? ' hidden' : ''}>${posts.length ? '이 채널에는 아직 올라온 글이 없어요.' : '아직 올라온 글이 없어요.'}</p>
   </div>
 </section>`;
-  write(path.join(DIST, 'news.html'), pageShell({
-    prefix: '', title: `소식 | ${SITE_NAME}`, ogTitle: `소식 | ${SITE_NAME}`,
-    description: '통인익스프레스 가맹팀의 공지사항, 가맹 안내, 현장 소식을 채널별로 모아 보는 페이지입니다.',
-    canonicalPath: 'news.html', ogType: 'website', body, extraScripts: ['news.js']
+  write(path.join(DIST, board.list), pageShell({
+    prefix: '', title: `${board.label} | ${SITE_NAME}`, ogTitle: `${board.heading} | ${SITE_NAME}`,
+    description: board.description,
+    canonicalPath: board.list, ogType: 'website', body, extraScripts: tabs.length ? ['news.js'] : []
   }));
   return tabs;
 }
 
-function buildPost(post) {
+function buildPost(post, board) {
   const prefix = '../';
   const canonical = absUrl(post.url);
   const article = { '@context': 'https://schema.org', '@type': 'Article', headline: post.title };
@@ -433,7 +453,7 @@ function buildPost(post) {
   const buttons = contactButtons();
   const body = `<article class="post">
   <div class="container post-inner">
-    <nav class="breadcrumb" aria-label="현재 위치"><ol><li><a href="${prefix}index.html">홈</a></li><li><a href="${prefix}news.html">소식</a></li><li><span aria-current="page">${esc(post.title)}</span></li></ol></nav>
+    <nav class="breadcrumb" aria-label="현재 위치"><ol><li><a href="${prefix}index.html">홈</a></li><li><a href="${prefix}${board.list}">${esc(board.label)}</a></li><li><span aria-current="page">${esc(post.title)}</span></li></ol></nav>
     <header class="post-header">
       <h1>${esc(post.title)}</h1>
       ${post.summary ? `<p class="post-summary">${esc(post.summary)}</p>` : ''}
@@ -441,11 +461,11 @@ function buildPost(post) {
     </header>
     ${post.image ? `<figure class="post-cover"><img src="${esc(localSrc(post.image, prefix))}" alt="${esc(post.title)} 대표이미지"></figure>` : ''}
     <div class="post-body">
-${markdown(post.md, prefix, `content/posts/${post.name}`)}
+${markdown(post.md, prefix, `${board.src}/${post.name}`)}
     </div>
     <footer class="post-foot">
       <div>
-        <a class="post-back" href="${prefix}news.html">← 소식 목록으로</a><br>
+        <a class="post-back" href="${prefix}${board.list}">← ${esc(board.label)} 목록으로</a><br>
         <a class="post-back" href="${prefix}index.html">가맹 안내 페이지로 돌아가기</a>
       </div>
       ${buttons ? `<div class="post-actions">\n          ${buttons}\n      </div>` : ''}
@@ -453,11 +473,82 @@ ${markdown(post.md, prefix, `content/posts/${post.name}`)}
   </div>
 </article>`;
   write(post.file, pageShell({
-    prefix, title: `${post.title} | ${SITE_NAME} 소식`, ogTitle: post.title,
-    description: post.summary || `${post.title} — ${SITE_NAME} 소식`,
+    prefix, title: `${post.title} | ${SITE_NAME} ${board.label}`, ogTitle: post.title,
+    description: post.summary || `${post.title} — ${SITE_NAME} ${board.label}`,
     canonicalPath: post.url, ogType: 'article', image: post.image, jsonld: article, body
   }));
   return canonical;
+}
+
+/* ---------- FAQ 전체 페이지 (content/faq.md → dist/faq.html) ----------
+   faq.md 형식: "## 분류" 아래에 "### 질문", 그 아래 줄들이 답 */
+function buildFaq() {
+  const file = path.join(ROOT, 'content', 'faq.md');
+  if (!fs.existsSync(file)) return 0;
+  const { data, body } = parseFrontMatter(read(file));
+  const groups = [];
+  let group = null;
+  let q = null;
+  for (const raw of body.replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+    const line = raw.trim();
+    let m;
+    if ((m = line.match(/^##\s+(.+)$/)) && !line.startsWith('###')) { group = { name: m[1].trim(), items: [] }; groups.push(group); q = null; continue; }
+    if ((m = line.match(/^###\s+(.+)$/))) {
+      if (!group) { group = { name: '기타', items: [] }; groups.push(group); }
+      q = { q: m[1].trim(), a: [] }; group.items.push(q); continue;
+    }
+    if (q && line) q.a.push(line);
+  }
+  const all = groups.flatMap((g) => g.items);
+  if (!all.length) return 0;
+  const toHtml = (lines) => markdown(lines.join('\n'), '', 'content/faq.md');
+  const toText = (lines) => lines.join(' ').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+
+  const jump = groups.map((g, i) => `<li><a class="news-tab" href="#faq-g${i + 1}">${esc(g.name)}</a></li>`).join('\n          ');
+  const sections = groups.map((g, i) => `
+    <section class="faq-group" id="faq-g${i + 1}">
+      <h2>${esc(g.name)} <span>${g.items.length}</span></h2>
+      <div class="faq-list">
+${g.items.map((it) => `        <details>
+          <summary>${esc(it.q)}</summary>
+          <div class="answer">${toHtml(it.a)}</div>
+        </details>`).join('\n')}
+      </div>
+    </section>`).join('\n');
+
+  const body2 = `<section class="news-banner">
+  <div class="container">
+    <nav class="breadcrumb breadcrumb--light" aria-label="현재 위치"><ol><li><a href="index.html">홈</a></li><li><span aria-current="page">FAQ</span></li></ol></nav>
+    <h1>${esc(data.title || '자주 묻는 질문')}</h1>
+    <p>${esc(data.summary || '')}</p>
+  </div>
+</section>
+<section class="news-list faq-page">
+  <div class="container">
+    <nav class="news-tabs" aria-label="FAQ 분류">
+      <ul>
+          ${jump}
+      </ul>
+    </nav>
+${sections}
+    <div class="contact-row">
+      <p>찾는 답이 없다면 가맹팀에 직접 물어보세요</p>
+      <div class="contact-row-actions">
+          ${contactButtons()}
+      </div>
+    </div>
+  </div>
+</section>`;
+  const faqLd = {
+    '@context': 'https://schema.org', '@type': 'FAQPage',
+    mainEntity: all.map((it) => ({ '@type': 'Question', name: it.q, acceptedAnswer: { '@type': 'Answer', text: toText(it.a) } }))
+  };
+  write(path.join(DIST, 'faq.html'), pageShell({
+    prefix: '', title: `가맹 자주 묻는 질문(FAQ) | ${SITE_NAME}`, ogTitle: `가맹 자주 묻는 질문 | ${SITE_NAME}`,
+    description: String(data.summary || '통인익스프레스 가맹 상담에서 자주 받는 질문과 답입니다.'),
+    canonicalPath: 'faq.html', ogType: 'website', jsonld: faqLd, body: body2
+  }));
+  return all.length;
 }
 
 function buildIndex() {
@@ -471,7 +562,7 @@ function buildIndex() {
   write(path.join(DIST, 'index.html'), html);
 }
 
-function buildSitemapAndRobots(posts) {
+function buildSitemapAndRobots(boardResults) {
   const base = SITE_URL || URL_PLACEHOLDER;
   const robotsSrc = fs.existsSync(path.join(ROOT, 'robots.txt')) ? read(path.join(ROOT, 'robots.txt')) : 'User-agent: *\nAllow: /\nDisallow: /admin/\n';
   if (NOINDEX) {
@@ -486,8 +577,11 @@ function buildSitemapAndRobots(posts) {
   const today = new Date().toISOString().slice(0, 10);
   const urls = [
     { loc: `${base}/`, lastmod: today },
-    { loc: `${base}/news.html`, lastmod: posts[0] && posts[0].date ? posts[0].date : today },
-    ...posts.map((p) => ({ loc: `${base}/${p.url}`, lastmod: p.date }))
+    ...(fs.existsSync(path.join(DIST, 'faq.html')) ? [{ loc: `${base}/faq.html`, lastmod: today }] : []),
+    ...boardResults.flatMap(({ board, posts }) => [
+      { loc: `${base}/${board.list}`, lastmod: posts[0] && posts[0].date ? posts[0].date : today },
+      ...posts.map((p) => ({ loc: `${base}/${p.url}`, lastmod: p.date }))
+    ])
   ];
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
     (SITE_URL ? '' : `<!-- 공개 주소가 아직 없어 '${URL_PLACEHOLDER}'로 두었어요. build_site.js의 SITE_URL_MANUAL에 넣거나 Netlify에서 만들면 자동으로 채워집니다. -->\n`) +
@@ -503,26 +597,34 @@ function main() {
   copyDir(ROOT, DIST, SKIP_TOP);
   if (fs.existsSync(ADMIN_DIR)) copyDir(ADMIN_DIR, path.join(DIST, 'admin'), null);
 
-  const all = loadPosts();
-  const drafts = all.filter((p) => p.draft);
-  const posts = all.filter((p) => !p.draft).sort((a, b) => {
+  buildIndex();
+  const sortPosts = (a, b) => {
     if (a.date && b.date) return a.date < b.date ? 1 : a.date > b.date ? -1 : a.title.localeCompare(b.title, 'ko');
     return a.date ? -1 : b.date ? 1 : a.title.localeCompare(b.title, 'ko');
+  };
+  const results = BOARDS.map((board) => {
+    const all = loadPosts(board);
+    const drafts = all.filter((p) => p.draft);
+    const posts = all.filter((p) => !p.draft).sort(sortPosts);
+    const channels = loadChannels(board.collection);
+    const tabs = buildNewsList(posts, channels, board);
+    posts.forEach((p) => buildPost(p, board));
+    const extra = tabs.filter((t) => !channels.includes(t));
+    if (extra.length && channels.length) warn(`[${board.label}] 글쓰기 화면 채널 목록에 없는 분류를 쓴 글이 있어 탭을 따로 만들었어요 → ${extra.join(', ')} (admin/config.yml 채널 목록에 넣거나 글의 분류를 바꿔 주세요)`);
+    return { board, posts, drafts, tabs };
   });
-
-  const channels = loadChannels();
-  buildIndex();
-  const tabs = buildNewsList(posts, channels);
-  posts.forEach(buildPost);
-  buildSitemapAndRobots(posts);
+  const faqCount = buildFaq();
+  buildSitemapAndRobots(results);
 
   console.log('✔ dist 폴더를 만들었어요.');
-  console.log(`  - 소식 목록: dist/news.html (글 ${posts.length}개)`);
-  console.log(`  - 채널 탭: 전체, ${tabs.join(', ')}`);
-  const extra = tabs.filter((t) => !channels.includes(t));
-  if (extra.length) warn(`글쓰기 화면 채널 목록에 없는 분류를 쓴 글이 있어 탭을 따로 만들었어요 → ${extra.join(', ')} (admin/config.yml 채널 목록에 넣거나 글의 분류를 바꿔 주세요)`);
-  posts.forEach((p) => console.log(`  - 글 페이지: dist/${decodeURIComponent(p.url)}  (${p.date || '날짜 없음'}) ${p.title}`));
-  if (drafts.length) console.log(`  - 임시저장(draft)이라 만들지 않은 글: ${drafts.map((d) => d.name).join(', ')}`);
+  results.forEach(({ board, posts, drafts, tabs }) => {
+    console.log(`  - ${board.label} 목록: dist/${board.list} (글 ${posts.length}개)${tabs.length ? ` · 채널 탭: 전체, ${tabs.join(', ')}` : ''}`);
+    const show = posts.length > 8 ? posts.slice(0, 5) : posts;
+    show.forEach((p) => console.log(`      · dist/${decodeURIComponent(p.url)}  (${p.date || '날짜 없음'}) ${p.title}`));
+    if (show.length < posts.length) console.log(`      · … 외 ${posts.length - show.length}개`);
+    if (drafts.length) console.log(`      · 임시저장(draft)이라 만들지 않은 글: ${drafts.map((d) => d.name).join(', ')}`);
+  });
+  if (faqCount) console.log(`  - FAQ 전체 페이지: dist/faq.html (질문 ${faqCount}개)`);
   console.log(`  - 공개 주소: ${SITE_URL || `아직 없음 → sitemap.xml에 '${URL_PLACEHOLDER}'로 표시`}`);
   console.log(`  - 검색 제외(noindex): ${NOINDEX ? '켜짐' : '꺼짐'}`);
   if (warnings.length) {

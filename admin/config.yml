@@ -1,0 +1,62 @@
+# 소식·BLOG 글쓰기 화면(Sveltia CMS) 설정
+# 3회차: GitHub 저장소를 만든 뒤 아래 repo 줄의 대괄호 두 곳을 실제 값으로 바꾸세요.
+#        예) repo: tongin-franchise/franchise-homepage
+backend:
+  name: github
+  repo: "npfck123-dot/-"
+  branch: main
+
+# 글에 넣는 사진이 저장되는 곳 (저장소 안 위치 / 웹페이지에서의 주소)
+media_folder: images/news
+public_folder: /images/news
+
+collections:
+  - name: posts
+    label: 소식
+    label_singular: 소식 글
+    folder: content/posts
+    create: true
+    slug: "{{year}}-{{month}}-{{day}}-{{slug}}"
+    summary: "{{title}} ({{date}})"
+    sortable_fields: [date, title]
+    fields:
+      - { name: title, label: 제목, widget: string }
+      - { name: date, label: 작성일, widget: datetime, format: "YYYY-MM-DD", date_format: "YYYY-MM-DD", time_format: false }
+      # 소식 채널(장르) 목록 — 여기 순서대로 소식 페이지 위쪽 탭이 만들어집니다.
+      # 채널을 더하거나 이름을 바꾸려면 아래 '- ' 줄만 고치세요. (build_site.js가 이 목록을 읽습니다)
+      - name: category
+        label: 채널(분류)
+        widget: select
+        options:
+          - 공지사항
+          - 가맹 안내
+          - 가맹점 소식
+          - 교육·행사
+          - 이사 현장
+          - 언론보도
+          - 이사 정보
+        default: 공지사항
+      - { name: summary, label: 요약, widget: text, hint: "목록 카드와 검색 결과에 보이는 한 줄 요약 (80자 이내)" }
+      - { name: image, label: 대표이미지, widget: image, required: false }
+      - { name: draft, label: 임시저장 (체크하면 웹페이지에 안 보임), widget: boolean, default: false, required: false }
+      - { name: body, label: 본문, widget: markdown }
+
+  # BLOG 게시판 — 포장이사 창업·가맹점 운영 이야기 (웹페이지의 blog.html)
+  # 채널(분류)이 필요해지면 소식처럼 category 항목을 넣으면 탭이 자동으로 생깁니다.
+  - name: blog
+    label: BLOG
+    label_singular: BLOG 글
+    folder: content/blog
+    create: true
+    slug: "{{year}}-{{month}}-{{day}}-{{slug}}"
+    summary: "{{title}} ({{date}})"
+    sortable_fields: [date, title]
+    media_folder: /images/blog
+    public_folder: /images/blog
+    fields:
+      - { name: title, label: 제목, widget: string }
+      - { name: date, label: 작성일, widget: datetime, format: "YYYY-MM-DD", date_format: "YYYY-MM-DD", time_format: false }
+      - { name: summary, label: 요약, widget: text, hint: "목록 카드와 검색 결과에 보이는 한 줄 요약 (80자 이내)" }
+      - { name: image, label: 대표이미지, widget: image, required: false }
+      - { name: draft, label: 임시저장 (체크하면 웹페이지에 안 보임), widget: boolean, default: false, required: false }
+      - { name: body, label: 본문, widget: markdown }

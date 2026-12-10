@@ -1,3 +1,14 @@
 # build_site.js가 만드는 결과 폴더 — Netlify가 올릴 때마다 새로 만들므로 저장소에 넣지 않음
 dist/
 node_modules/
+
+# 공개 저장소에 올리지 않는 사진 (페이지에서 쓰지 않음, 내 컴퓨터에는 그대로 둠)
+# - truck-1: 차량 번호판이 보임 / team-1~4, space-1: 얼굴이 또렷함 (촬영 동의 확인 전)
+images/truck-1.png
+images/team-1.png
+images/team-2.png
+images/team-3.png
+images/team-4.png
+images/space-1.png
+# 작업용 메모 (번호판 등 내부 메모가 들어 있음)
+images/사진넣는곳_안내.txt
